@@ -8,6 +8,7 @@ import hashlib
 import io
 import re
 import zipfile
+from difflib import SequenceMatcher
 
 import pandas as pd
 import requests
@@ -56,6 +57,20 @@ def clean(df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
         retraits[regle] = int(masque.sum())
         out = out[~masque]
     return out.reset_index(drop=True), retraits
+
+
+def similarite(a: str, b: str) -> float:
+    """Part de caractères communs entre deux phrases (0 = rien en commun, 1 = identiques)."""
+    return SequenceMatcher(None, a.lower(), b.lower()).ratio()
+
+
+def retirer_quasi_copies(df: pd.DataFrame, seuil: float = 0.9) -> pd.DataFrame:
+    """Retire les paires dont la cible est presque une recopie de la source.
+
+    À appliquer au train uniquement : ces paires apprennent au modèle que recopier est la stratégie la plus sûre.
+    """
+    garder = [similarite(s, c) <= seuil for s, c in zip(df["source"], df["cible"])]
+    return df[garder].reset_index(drop=True)
 
 
 def load_clean_clear() -> dict[str, pd.DataFrame]:
