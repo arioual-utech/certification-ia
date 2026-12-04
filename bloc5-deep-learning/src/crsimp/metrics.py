@@ -55,7 +55,27 @@ def evaluer(sources: list[str], predictions: list[str], references: list[str], b
     return scores
 
 
+_NOMBRE = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def pct_chiffres_inventes(sources: list[str], sorties: list[str]) -> float:
+    """% de sorties contenant un nombre absent de la source : hallucination dangereuse en médecine."""
+    return 100 * sum(bool(set(_NOMBRE.findall(p)) - set(_NOMBRE.findall(s))) for s, p in zip(sources, sorties)) / len(sources)
+
+
+def evaluer_conclusion(comptes_rendus: list[str], predictions: list[str], references: list[str]) -> dict:
+    """Étape 1 (compte rendu -> conclusion) : ROUGE-L et BERTScore contre la conclusion de l'interne."""
+    f1 = _metric("bertscore").compute(predictions=predictions, references=references, lang="fr")["f1"]
+    return {
+        "ROUGE-L": 100 * _metric("rouge").compute(predictions=predictions, references=references)["rougeL"],
+        "BERTScore vs référence": sum(f1) / len(f1),
+        "% chiffre inventé": pct_chiffres_inventes(comptes_rendus, predictions),
+        "longueur sortie / référence": sum(len(p.split()) for p in predictions) / sum(len(r.split()) for r in references),
+    }
+
+
 if __name__ == "__main__":
+    assert pct_chiffres_inventes(["nodule de 4 mm", "RAS"], ["nodule de 4 mm", "contrôle à 12 mois"]) == 50
     facile = "Le chat dort. Il fait beau."
     dur = "L'administration concomitante d'anticoagulants oraux nécessite une surveillance hématologique rapprochée."
     assert kandel_moles(facile) > kandel_moles(dur), (kandel_moles(facile), kandel_moles(dur))
