@@ -1,0 +1,16 @@
+[project]
+name = "rncp-bc03-ml"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "datasets>=5.2.0",
+    "ipykernel>=7.4.0",
+    "jupyter>=1.1.1",
+    "jupyterlab>=4.6.6",
+    "matplotlib>=3.11.2",
+    "nbformat>=5.11.1",
+    "pandas>=3.1.2",
+    "scikit-learn>=1.9.1",
+    "seaborn>=0.13.2",
+    "xgboost>=3.2.0",
+]

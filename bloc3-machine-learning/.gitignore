@@ -1,0 +1,5 @@
+data/
+.venv/
+*.pkl
+*.joblib
+.ipynb_checkpoints/
