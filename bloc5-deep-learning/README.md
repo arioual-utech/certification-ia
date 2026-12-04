@@ -24,7 +24,7 @@ When Small and Precise Helps*, COLING 2020. Téléchargé à chaque exécution, 
 
 ```bash
 uv sync
-MODEL_REPO=<compte-hf>/barthez-clear-simplification MODEL_TYPE=barthez HF_TOKEN=... \
+MODEL_REPO=Mavys44/barthez-clear-simplification MODEL_TYPE=barthez HF_TOKEN=... \
   uv run uvicorn crsimp.api:app --port 8000
 ```
 
@@ -33,7 +33,7 @@ Avec Docker :
 ```bash
 docker build -t cr-simplifier .
 docker run -p 8000:8000 -v crsimp-hf:/cache \
-  -e MODEL_REPO=<compte-hf>/barthez-clear-simplification -e MODEL_TYPE=barthez -e HF_TOKEN=... cr-simplifier
+  -e MODEL_REPO=Mavys44/barthez-clear-simplification -e MODEL_TYPE=barthez -e HF_TOKEN=... cr-simplifier
 ```
 
 - Swagger : http://localhost:8000/docs
