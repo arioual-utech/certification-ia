@@ -1,62 +1,76 @@
-"""Chargement du modèle entraîné et simplification d'un texte complet (découpé en phrases)."""
+"""Pipeline en 2 étapes : compte rendu -> conclusion médecin (modèle fine-tuné) -> version patient (LLM instruct)."""
 
 import os
 import re
 
 import torch
-from transformers import AutoModelForCausalLM, AutoModelForSeq2SeqLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from crsimp.modeles import MAX_LENGTH, QWEN, messages, tokenizer_barthez
+from crsimp.parhaf import prompt
 
-# Découpe après . ! ? suivi d'un espace et d'une majuscule, ou à chaque retour à la ligne.
-_FIN_DE_PHRASE = re.compile(r"(?<=[.!?])\s+(?=[A-ZÀ-Ý])|\n+")
+BASE_CONCLUSION = "HealthDataHub/PARTAGES-Qwen3-1.7B-PDAPT-SLERP"
+DEPOT_CONCLUSION = "Mavys44/partages-qwen3-1.7b-pdapt-slerp-lora-parhaf-conclusion"
+MODELE_PATIENT = "Qwen/Qwen3-4B"   # le 1.7B confondait des termes médicaux lors des tests
+MAX_TOKENS_SORTIE = 256
+
+CONSIGNE_PATIENT = (
+    "Tu expliques à un patient la conclusion de son compte rendu médical. "
+    "Réécris-la en français simple, en phrases courtes, et explique chaque terme médical. "
+    "Garde tous les chiffres, examens et traitements. N'ajoute aucune information, aucun conseil, aucun pronostic. "
+    "Réponds directement par l'explication, sans introduction ni titre."
+)
+_NOMBRE = re.compile(r"\d+(?:[.,]\d+)?")
 
 
-def decouper(texte: str) -> list[str]:
-    return [p.strip() for p in _FIN_DE_PHRASE.split(texte) if p and p.strip()]
+def chiffres_absents(source: str, sortie: str) -> list[str]:
+    """Nombres de la sortie introuvables dans la source : signalés au patient plutôt que cachés."""
+    return sorted(set(_NOMBRE.findall(sortie)) - set(_NOMBRE.findall(source)))
 
 
-class Simplifieur:
-    """`type_modele` = "barthez" (dépôt du modèle complet) ou "qwen" (dépôt des adaptateurs LoRA)."""
+class Pipeline:
+    """`depot_conclusion` vide : étape 1 sans adaptateur (modèle de base), pour tester la chaîne."""
 
-    def __init__(self, depot: str, type_modele: str, base: str = QWEN):
-        self.depot, self.type_modele = depot, type_modele
-        if type_modele == "barthez":
-            self.tok = tokenizer_barthez()
-            self.model = AutoModelForSeq2SeqLM.from_pretrained(depot)
-        elif type_modele == "qwen":
-            from peft import PeftModel  # import tardif : inutile pour BARThez
-            self.tok = AutoTokenizer.from_pretrained(base, padding_side="left")
-            self.model = PeftModel.from_pretrained(AutoModelForCausalLM.from_pretrained(base), depot).merge_and_unload()
-        else:
-            raise ValueError(f"type_modele inconnu : {type_modele}")
-        self.model.eval()
+    def __init__(self, depot_conclusion: str = DEPOT_CONCLUSION, base_conclusion: str = BASE_CONCLUSION,
+                 modele_patient: str = MODELE_PATIENT):
+        self.depot_conclusion, self.modele_patient = depot_conclusion or base_conclusion, modele_patient
+        self.tok1 = AutoTokenizer.from_pretrained(base_conclusion)
+        self.m1 = AutoModelForCausalLM.from_pretrained(base_conclusion)
+        if depot_conclusion:
+            from peft import PeftModel
+            self.m1 = PeftModel.from_pretrained(self.m1, depot_conclusion).merge_and_unload()
+        self.m1.eval()
+        self.tok2 = AutoTokenizer.from_pretrained(modele_patient)
+        self.m2 = AutoModelForCausalLM.from_pretrained(modele_patient, dtype=torch.bfloat16).eval()   # bf16 : 8 Go au lieu de 16
 
     @torch.no_grad()
-    def phrases(self, phrases: list[str]) -> list[str]:
-        if not phrases:
-            return []
-        if self.type_modele == "barthez":
-            enc = self.tok(phrases, max_length=MAX_LENGTH, truncation=True, padding=True, return_tensors="pt")
-            out = self.model.generate(**enc, num_beams=4, max_new_tokens=MAX_LENGTH)
-        else:
-            prompts = [self.tok.apply_chat_template(messages(p), tokenize=False, add_generation_prompt=True,
-                                                    enable_thinking=False) for p in phrases]
-            enc = self.tok(prompts, return_tensors="pt", padding=True, add_special_tokens=False)
-            out = self.model.generate(**enc, max_new_tokens=MAX_LENGTH, do_sample=False)[:, enc["input_ids"].shape[1]:]
-        return [s.strip() for s in self.tok.batch_decode(out, skip_special_tokens=True)]
+    def _generer(self, tok, model, texte: str) -> str:
+        enc = tok(texte, return_tensors="pt", add_special_tokens=False)
+        out = model.generate(**enc, max_new_tokens=MAX_TOKENS_SORTIE, do_sample=False,
+                             pad_token_id=tok.pad_token_id or tok.eos_token_id)
+        return tok.decode(out[0, enc["input_ids"].shape[1]:], skip_special_tokens=True).strip()
 
-    def texte(self, texte: str) -> list[dict]:
-        sources = decouper(texte)
-        return [{"source": s, "simplifiee": c} for s, c in zip(sources, self.phrases(sources))]
+    def conclure(self, compte_rendu: str) -> str:
+        return self._generer(self.tok1, self.m1, prompt(compte_rendu, self.tok1))
+
+    def vulgariser(self, conclusion: str) -> str:
+        msgs = [{"role": "user", "content": f"{CONSIGNE_PATIENT}\n\nConclusion :\n{conclusion}"}]
+        texte = self.tok2.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True, enable_thinking=False)
+        return self._generer(self.tok2, self.m2, texte)
+
+    def __call__(self, compte_rendu: str) -> dict:
+        conclusion = self.conclure(compte_rendu)
+        patient = self.vulgariser(conclusion)
+        return {"conclusion": conclusion, "version_patient": patient,
+                "chiffres_non_verifies": chiffres_absents(compte_rendu, conclusion + " " + patient)}
 
 
-def depuis_env() -> Simplifieur:
-    """Configuration par variables d'environnement (Docker). Par défaut : BARThez non fine-tuné, pour tester la chaîne."""
-    return Simplifieur(os.environ.get("MODEL_REPO", "moussaKam/barthez"), os.environ.get("MODEL_TYPE", "barthez"))
+def depuis_env() -> Pipeline:
+    """Configuration par variables d'environnement (Docker) ; HF_TOKEN pour le dépôt privé des adaptateurs."""
+    return Pipeline(os.environ.get("CONCLUSION_REPO", DEPOT_CONCLUSION),
+                    os.environ.get("CONCLUSION_BASE", BASE_CONCLUSION),
+                    os.environ.get("PATIENT_MODEL", MODELE_PATIENT))
 
 
 if __name__ == "__main__":
-    assert decouper("Scanner normal. Pas de lésion.\nConclusion : RAS") == ["Scanner normal.", "Pas de lésion.", "Conclusion : RAS"]
-    assert decouper("Dose de 2.5 mg. Contrôle à J7.") == ["Dose de 2.5 mg.", "Contrôle à J7."]
+    assert chiffres_absents("nodule de 4 mm", "nodule de 4 mm, contrôle à 12 mois") == ["12"]
     print("ok")
