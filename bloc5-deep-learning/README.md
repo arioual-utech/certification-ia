@@ -16,7 +16,7 @@ Projet de certification RNCP38616, bloc BC05 (deep learning).
 | Itération 1 — Qwen3-1.7B + LoRA | `notebooks/03_finetune_qwen3_lora.ipynb` | Colab T4 |
 | Itération 1 — évaluation : les modèles recopient, CLEAR ne contient pas de comptes rendus | `notebooks/04_evaluation.ipynb` | local |
 | Itération 2 — corpus PARHAF : compte rendu → conclusion | `notebooks/05_parhaf_donnees.ipynb` | local |
-| Itération 2 — LoRA PARTAGES-Qwen3-1.7B vs Qwen3-1.7B-Base | `notebooks/06_finetune_conclusion.ipynb` | Colab T4, ~1 h 15 par modèle |
+| Itération 2 — choix du modèle (PARTAGES-Qwen3-1.7B vs Qwen3-1.7B-Base) puis LoRA complet | `notebooks/06_finetune_conclusion.ipynb` | Colab T4, ~2 h |
 | Itération 2 — évaluation du pipeline, grille humaine | `notebooks/07_evaluation_pipeline.ipynb` | local, ~30 min |
 
 Code partagé dans `src/crsimp/` : `parhaf.py` et `data.py` (téléchargements vérifiés par SHA-256),
@@ -32,7 +32,7 @@ Téléchargées à chaque exécution à une version figée, jamais versionnées.
 
 ## Lancer l'API
 
-Les adaptateurs LoRA sont dans un dépôt privé : `HF_TOKEN` est nécessaire. Environ 16 Go de RAM, ~2 min par compte rendu sur CPU.
+Les adaptateurs LoRA sont dans un dépôt privé : `HF_TOKEN` est nécessaire. Environ 6 Go de RAM, 1 à 2 min par compte rendu sur CPU.
 
 ```bash
 uv sync
