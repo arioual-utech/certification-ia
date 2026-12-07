@@ -1,47 +1,58 @@
-# Simplificateur de comptes rendus médicaux
+# Comptes rendus médicaux expliqués au patient
 
-Réécrit un texte médical français en langage compréhensible par un patient.
+Transforme un compte rendu médical français en explication compréhensible par le patient, en 2 étapes :
+
+1. **compte rendu → conclusion médecin** : LLM 1.7B fine-tuné en LoRA sur PARHAF (conclusions rédigées par des internes) ;
+2. **conclusion → explication patient** : Qwen3-4B avec consigne (pas de données humaines disponibles pour entraîner cette étape).
+
 Projet de certification RNCP38616, bloc BC05 (deep learning).
 
 ## Démarche
 
 | Étape | Notebook | Où |
 |---|---|---|
-| Données : corpus CLEAR, nettoyage, EDA, tokenisation | `notebooks/01_donnees.ipynb` | local (CPU) |
-| Fine-tuning complet de BARThez (encodeur-décodeur, 139 M) | `notebooks/02_finetune_barthez.ipynb` | Colab T4, ~10 min |
-| Fine-tuning LoRA de Qwen3-1.7B (décodeur seul) | `notebooks/03_finetune_qwen3_lora.ipynb` | Colab T4, ~30 min |
-| Comparaison, sécurité (chiffres), évaluation humaine, choix | `notebooks/04_evaluation.ipynb` | local (CPU) |
+| Itération 1 — corpus CLEAR (phrases simplifiées) : données | `notebooks/01_donnees.ipynb` | local |
+| Itération 1 — BARThez, fine-tuning complet | `notebooks/02_finetune_barthez.ipynb` | Colab T4 |
+| Itération 1 — Qwen3-1.7B + LoRA | `notebooks/03_finetune_qwen3_lora.ipynb` | Colab T4 |
+| Itération 1 — évaluation : les modèles recopient, CLEAR ne contient pas de comptes rendus | `notebooks/04_evaluation.ipynb` | local |
+| Itération 2 — corpus PARHAF : compte rendu → conclusion | `notebooks/05_parhaf_donnees.ipynb` | local |
+| Itération 2 — LoRA PARTAGES-Qwen3-1.7B vs Qwen3-1.7B-Base | `notebooks/06_finetune_conclusion.ipynb` | Colab T4, ~1 h 15 par modèle |
+| Itération 2 — évaluation du pipeline, grille humaine | `notebooks/07_evaluation_pipeline.ipynb` | local, ~30 min |
 
-Le code partagé est dans `src/crsimp/` : `data.py` (téléchargement vérifié par SHA-256 + nettoyage),
-`metrics.py` (SARI, BLEU, BERTScore, Kandel-Moles), `modeles.py`, `inference.py`, `api.py`.
+Code partagé dans `src/crsimp/` : `parhaf.py` et `data.py` (téléchargements vérifiés par SHA-256),
+`metrics.py`, `inference.py` (pipeline), `api.py`.
 
 ## Données
 
-[CLEAR](http://natalia.grabar.free.fr/resources.php) — Cardon & Grabar, *French Biomedical Text Simplification:
-When Small and Precise Helps*, COLING 2020. Téléchargé à chaque exécution, jamais versionné.
+- [PARHAF-conclusion-annotated](https://huggingface.co/datasets/HealthDataHub/PARHAF-conclusion-annotated) — HealthDataHub, CC-BY 4.0.
+  Comptes rendus de patients fictifs rédigés par des internes ; test = dev officiel (108 comptes rendus annotés à la main).
+- [CLEAR](http://natalia.grabar.free.fr/resources.php) — Cardon & Grabar, COLING 2020 (itération 1).
+
+Téléchargées à chaque exécution à une version figée, jamais versionnées.
 
 ## Lancer l'API
 
+Les adaptateurs LoRA sont dans un dépôt privé : `HF_TOKEN` est nécessaire. Environ 16 Go de RAM, ~2 min par compte rendu sur CPU.
+
 ```bash
 uv sync
-MODEL_REPO=Mavys44/barthez-clear-simplification MODEL_TYPE=barthez HF_TOKEN=... \
-  uv run uvicorn crsimp.api:app --port 8000
+HF_TOKEN=... uv run uvicorn crsimp.api:app --port 8000
 ```
 
 Avec Docker :
 
 ```bash
-docker build -t cr-simplifier .
-docker run -p 8000:8000 -v crsimp-hf:/cache \
-  -e MODEL_REPO=Mavys44/barthez-clear-simplification -e MODEL_TYPE=barthez -e HF_TOKEN=... cr-simplifier
+docker build -t cr-patient .
+docker run -p 8000:8000 -v crsimp-hf:/cache -e HF_TOKEN=... cr-patient
 ```
 
 - Swagger : http://localhost:8000/docs
 - Démo : http://localhost:8000/ui
 
-`MODEL_TYPE=qwen` attend un dépôt d'adaptateurs LoRA (le modèle de base Qwen3-1.7B est téléchargé automatiquement).
-Sans `MODEL_REPO`, l'API démarre avec BARThez non fine-tuné (utile pour tester la chaîne).
+Variables optionnelles : `CONCLUSION_REPO` (adaptateurs de l'étape 1 ; vide = modèle de base sans fine-tuning),
+`CONCLUSION_BASE`, `PATIENT_MODEL`.
 
 ## Avertissement
 
-Outil de démonstration : les reformulations peuvent contenir des erreurs et ne remplacent pas l'avis d'un médecin.
+Outil de démonstration entraîné sur des patients fictifs : les explications peuvent contenir des erreurs
+et ne remplacent pas l'avis d'un médecin.
