@@ -16,8 +16,7 @@ Projet de certification RNCP38616, bloc BC05 (deep learning).
 | Itération 1 — Qwen3-1.7B + LoRA | `notebooks/03_finetune_qwen3_lora.ipynb` | Colab T4 |
 | Itération 1 — évaluation : les modèles recopient, CLEAR ne contient pas de comptes rendus | `notebooks/04_evaluation.ipynb` | local |
 | Itération 2 — corpus PARHAF : compte rendu → conclusion | `notebooks/05_parhaf_donnees.ipynb` | local |
-| Itération 2 — choix du modèle (PARTAGES-Qwen3-1.7B vs Qwen3-1.7B-Base) puis LoRA complet | `notebooks/06_finetune_conclusion.ipynb` | Colab T4, ~2 h |
-| Itération 2 — évaluation du pipeline, grille humaine | `notebooks/07_evaluation_pipeline.ipynb` | local, ~30 min |
+| Itération 2 — choix du modèle (PARTAGES-Qwen3-1.7B vs Qwen3-1.7B-Base), LoRA, évaluation des 2 étapes, grille humaine | `notebooks/06_entrainement_evaluation.ipynb` | Colab T4, ~2 h 15 |
 
 Code partagé dans `src/crsimp/` : `parhaf.py` et `data.py` (téléchargements vérifiés par SHA-256),
 `metrics.py`, `inference.py` (pipeline), `api.py`.
