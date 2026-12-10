@@ -7,3 +7,7 @@ __pycache__/
 *.bin
 .env
 notebooks/*.csv
+*.csv
+historique_loss.json
+courbe_loss.png
+models/

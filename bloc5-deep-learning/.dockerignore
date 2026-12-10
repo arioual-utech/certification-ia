@@ -4,3 +4,4 @@ data/
 notebooks/
 .git/
 **/__pycache__/
+archives/

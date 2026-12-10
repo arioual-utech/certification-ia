@@ -9,16 +9,13 @@ Projet de certification RNCP38616, bloc BC05 (deep learning).
 
 ## Démarche
 
-| Étape | Notebook | Où |
+| Quoi | Où | Exécution |
 |---|---|---|
-| Itération 1 — corpus CLEAR (phrases simplifiées) : données | `notebooks/01_donnees.ipynb` | local |
-| Itération 1 — BARThez, fine-tuning complet | `notebooks/02_finetune_barthez.ipynb` | Colab T4 |
-| Itération 1 — Qwen3-1.7B + LoRA | `notebooks/03_finetune_qwen3_lora.ipynb` | Colab T4 |
-| Itération 1 — évaluation : les modèles recopient, CLEAR ne contient pas de comptes rendus | `notebooks/04_evaluation.ipynb` | local |
-| Itération 2 — corpus PARHAF : compte rendu → conclusion | `notebooks/05_parhaf_donnees.ipynb` | local |
-| Itération 2 — choix du modèle (PARTAGES-Qwen3-1.7B vs Qwen3-1.7B-Base), LoRA, évaluation des 2 étapes, grille humaine | `notebooks/06_entrainement_evaluation.ipynb` | Colab T4, ~2 h 15 |
+| Données PARHAF, choix du modèle (PARTAGES-Qwen3-1.7B vs Qwen3-1.7B-Base), LoRA, évaluation des 2 étapes, grille humaine | [`notebook.ipynb`](notebook.ipynb) | Colab T4, ~2 h 15 |
+| API FastAPI + interface Gradio, image Docker | `src/crsimp/api.py`, `Dockerfile` | CPU |
+| Itération 1 abandonnée : corpus CLEAR, les modèles recopiaient les comptes rendus | [`archives/iteration-1-clear/`](archives/iteration-1-clear/) | — |
 
-Code partagé dans `src/crsimp/` : `parhaf.py` et `data.py` (téléchargements vérifiés par SHA-256),
+Code partagé dans `src/crsimp/` : `parhaf.py` (téléchargement vérifié par SHA-256 ; `data.py` pour l'itération 1),
 `metrics.py`, `inference.py` (pipeline), `api.py`.
 
 ## Données
