@@ -37,10 +37,20 @@ class Requete(BaseModel):
     texte: str = Field(min_length=1, max_length=20000, examples=[EXEMPLE])
 
 
+class Mot(BaseModel):
+    mot: str
+    proba: float = Field(description="probabilité du token le moins sûr du mot")
+    repris: bool = Field(description="mot déjà présent dans le texte d'entrée de l'étape")
+
+
 class Reponse(BaseModel):
     conclusion_medecin: str
     version_patient: str
     chiffres_non_verifies: list[str]
+    confiance_conclusion: int = Field(ge=1, le=5, description="certitude du modèle (pas exactitude), 1 à 5")
+    confiance_patient: int = Field(ge=1, le=5, description="certitude du modèle (pas exactitude), 1 à 5")
+    mots_conclusion: list[Mot]
+    mots_patient: list[Mot]
     avertissement: str
     modeles: list[str]
     duree_s: float
@@ -63,21 +73,44 @@ def simplify(req: Requete):
     p = etat["pipeline"]
     r = p(req.texte)
     return Reponse(conclusion_medecin=r["conclusion"], version_patient=r["version_patient"],
-                   chiffres_non_verifies=r["chiffres_non_verifies"], avertissement=AVERTISSEMENT,
+                   chiffres_non_verifies=r["chiffres_non_verifies"],
+                   confiance_conclusion=r["confiance_conclusion"], confiance_patient=r["confiance_patient"],
+                   mots_conclusion=r["mots_conclusion"], mots_patient=r["mots_patient"], avertissement=AVERTISSEMENT,
                    modeles=[p.depot_conclusion, p.modele_patient], duree_s=round(time.perf_counter() - debut, 2))
+
+
+HESITANT, AJOUTE = "hésitant (proba < 50 %)", "ajouté (absent de l'entrée)"
+COULEURS = {HESITANT: "red", AJOUTE: "orange"}
+LEGENDE = ("**Lecture.** La note de 1 à 5 mesure la *certitude* du modèle (moyenne géométrique des probabilités "
+           "de ses mots), pas leur exactitude : un modèle peut se tromper avec assurance. "
+           "Surlignés : en rouge les mots où il hésitait, en orange ceux qu'il a introduits ; "
+           "non surlignés : mots repris du texte d'entrée.")
+
+
+def _surligner(mots: list[Mot]) -> list[tuple[str, str | None]]:
+    from crsimp.inference import SEUIL_HESITATION
+    return [(m.mot, HESITANT if m.proba < SEUIL_HESITATION else None if m.repris else AJOUTE) for m in mots]
+
+
+def _etoiles(n: int) -> str:
+    return f"{'★' * n}{'☆' * (5 - n)} {n}/5"
 
 
 def _demo(texte: str):
     r = simplify(Requete(texte=texte))
     alerte = f"**Chiffres absents du compte rendu, à vérifier :** {', '.join(r.chiffres_non_verifies)}\n\n" \
         if r.chiffres_non_verifies else ""
-    return r.conclusion_medecin, r.version_patient, alerte + r.avertissement + f"\n\n_{r.duree_s} s_"
+    confiance = (f"**Certitude du modèle** — étape 1 : {_etoiles(r.confiance_conclusion)} · "
+                 f"étape 2 : {_etoiles(r.confiance_patient)}\n\n")
+    return (_surligner(r.mots_conclusion), _surligner(r.mots_patient),
+            confiance + alerte + LEGENDE + "\n\n" + r.avertissement + f"\n\n_{r.duree_s} s_")
 
 
 demo = gr.Interface(
     fn=_demo,
     inputs=gr.Textbox(lines=12, label="Compte rendu médical"),
-    outputs=[gr.Textbox(label="Étape 1 : conclusion (médecin)"), gr.Textbox(label="Étape 2 : explication (patient)"),
+    outputs=[gr.HighlightedText(label="Étape 1 : conclusion (médecin)", color_map=COULEURS, show_legend=True),
+             gr.HighlightedText(label="Étape 2 : explication (patient)", color_map=COULEURS, show_legend=True),
              gr.Markdown()],
     title="Comptes rendus médicaux expliqués au patient",
     examples=[[EXEMPLE]],
