@@ -45,6 +45,10 @@ docker run -p 8000:8000 -v crsimp-hf:/cache -e HF_TOKEN=... cr-patient
 - Swagger : http://localhost:8000/docs
 - Démo : http://localhost:8000/ui
 
+Chaque réponse donne, pour les 2 étapes :
+- une note de certitude de 1 à 5 : moyenne géométrique des probabilités des tokens générés. Elle mesure si le modèle hésite, pas s'il a raison ;
+- le détail mot par mot (`mots_conclusion`, `mots_patient`) : probabilité et `repris` (le mot figure déjà dans le texte d'entrée de l'étape). La démo surligne en rouge les mots hésitants (< 50 %), en orange les mots introduits par le modèle.
+
 Variables optionnelles : `CONCLUSION_REPO` (adaptateurs de l'étape 1 ; vide = modèle de base sans fine-tuning),
 `CONCLUSION_BASE`, `PATIENT_MODEL`.
 
